@@ -22,6 +22,7 @@
   (type $t20 (func (param i32 i64 i64 i32) (result i32)))
   (import "e" "trigger_gp_jit" (func $e.trigger_gp_jit (type $t2)))
   (import "e" "safe_write32_slow_jit" (func $e.safe_write32_slow_jit (type $t16)))
+  (import "e" "is_write_protected" (func $e.is_write_protected (type $t6)))
   (import "e" "instr_F4" (func $e.instr_F4 (type $t0)))
   (import "e" "exit_jit" (func $e.exit_jit (type $t0)))
   (import "e" "m" (memory {normalised output}))
@@ -109,13 +110,22 @@
                       (get_local $l0)
                       (i32.const 58916864)))
                   (i32.const 1))))
-            (i32.store align=1
-              (i32.xor
-                (i32.and
-                  (get_local $l10)
-                  (i32.const -4096))
-                (get_local $l9))
-              (get_local $l0))
+            (block $B7
+              (br_if $B7
+                (i32.or
+                  (call $e.is_write_protected
+                    (get_local $l9))
+                  (call $e.is_write_protected
+                    (i32.add
+                      (get_local $l9)
+                      (i32.const 3)))))
+              (i32.store align=1
+                (i32.xor
+                  (i32.and
+                    (get_local $l10)
+                    (i32.const -4096))
+                  (get_local $l9))
+                (get_local $l0)))
             (i32.store
               (i32.const 560)
               (i32.or

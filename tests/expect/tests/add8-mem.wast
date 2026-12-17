@@ -24,6 +24,7 @@
   (import "e" "safe_read_write8_slow_jit" (func $e.safe_read_write8_slow_jit (type $t7)))
   (import "e" "safe_write8_slow_jit" (func $e.safe_write8_slow_jit (type $t16)))
   (import "e" "bug_gen_safe_read_write_page_fault" (func $e.bug_gen_safe_read_write_page_fault (type $t2)))
+  (import "e" "is_write_protected" (func $e.is_write_protected (type $t6)))
   (import "e" "instr_F4" (func $e.instr_F4 (type $t0)))
   (import "e" "exit_jit" (func $e.exit_jit (type $t0)))
   (import "e" "m" (memory {normalised output}))
@@ -144,9 +145,18 @@
                     (call $e.bug_gen_safe_read_write_page_fault
                       (i32.const 8)
                       (get_local $l9))))))
-            (i32.store8
-              (get_local $l10)
-              (get_local $l12))
+            (block $B9
+              (br_if $B9
+                (i32.or
+                  (call $e.is_write_protected
+                    (get_local $l9))
+                  (call $e.is_write_protected
+                    (i32.add
+                      (get_local $l9)
+                      (i32.const 0)))))
+              (i32.store8
+                (get_local $l10)
+                (get_local $l12)))
             (i32.store
               (i32.const 560)
               (i32.or

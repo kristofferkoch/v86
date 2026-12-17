@@ -22,6 +22,7 @@
   (type $t20 (func (param i32 i64 i64 i32) (result i32)))
   (import "e" "instr_F4" (func $e.instr_F4 (type $t0)))
   (import "e" "safe_write32_slow_jit" (func $e.safe_write32_slow_jit (type $t16)))
+  (import "e" "is_write_protected" (func $e.is_write_protected (type $t6)))
   (import "e" "safe_read32s_slow_jit" (func $e.safe_read32s_slow_jit (type $t7)))
   (import "e" "jit_find_cache_entry_in_page" (func $e.jit_find_cache_entry_in_page (type $t16)))
   (import "e" "exit_jit" (func $e.exit_jit (type $t0)))
@@ -187,13 +188,22 @@
                       (get_local $l9)
                       (i32.const 58916864)))
                   (i32.const 1))))
-            (i32.store align=1
-              (i32.xor
-                (i32.and
-                  (get_local $l12)
-                  (i32.const -4096))
-                (get_local $l11))
-              (get_local $l9))
+            (block $B7
+              (br_if $B7
+                (i32.or
+                  (call $e.is_write_protected
+                    (get_local $l11))
+                  (call $e.is_write_protected
+                    (i32.add
+                      (get_local $l11)
+                      (i32.const 3)))))
+              (i32.store align=1
+                (i32.xor
+                  (i32.and
+                    (get_local $l12)
+                    (i32.const -4096))
+                  (get_local $l11))
+                (get_local $l9)))
             (set_local $l4
               (get_local $l10))
             (set_local $l8
@@ -207,7 +217,7 @@
                   (i32.load
                     (i32.const 120))
                   (i32.const -2))
-                (if $I7 (result i32)
+                (if $I8 (result i32)
                   (i32.and
                     (tee_local $l9
                       (i32.load
@@ -251,8 +261,8 @@
                 (get_local $l4)
                 (i32.load
                   (i32.const 744))))
-            (block $B8
-              (br_if $B8
+            (block $B9
+              (br_if $B9
                 (i32.and
                   (i32.eq
                     (i32.and
