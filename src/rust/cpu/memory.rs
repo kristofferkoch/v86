@@ -77,6 +77,13 @@ pub fn in_mapped_range(addr: u32) -> bool {
     return addr >= 0xA0000 && addr < 0xC0000 || addr >= unsafe { *memory_size };
 }
 
+pub const VGA_BIOS_START: u32 = 0xC0000;
+pub const VGA_BIOS_SIZE: u32 = 36352;
+
+fn vga_bios_write_intersects(addr: u32, size: u32) -> bool {
+    addr.wrapping_sub(VGA_BIOS_START + 1 - size) < VGA_BIOS_SIZE + size - 1
+}
+
 pub const VGA_LFB_ADDRESS: u32 = 0xE0000000;
 pub fn in_svga_lfb(addr: u32) -> bool {
     addr >= VGA_LFB_ADDRESS && addr <= unsafe { VGA_LFB_ADDRESS + (vga_memory_size - 1) }
@@ -210,7 +217,9 @@ pub unsafe fn write8(addr: u32, value: i32) {
 }
 
 pub unsafe fn write8_no_mmap_or_dirty_check(addr: u32, value: i32) {
-    *mem8.offset(addr as isize) = value as u8
+    if !vga_bios_write_intersects(addr, 1) {
+        *mem8.offset(addr as isize) = value as u8
+    }
 }
 
 #[no_mangle]
@@ -224,7 +233,9 @@ pub unsafe fn write16(addr: u32, value: i32) {
     };
 }
 pub unsafe fn write16_no_mmap_or_dirty_check(addr: u32, value: i32) {
-    ptr::write_unaligned(mem8.offset(addr as isize) as *mut u16, value as u16)
+    if !vga_bios_write_intersects(addr, 2) {
+        ptr::write_unaligned(mem8.offset(addr as isize) as *mut u16, value as u16)
+    }
 }
 
 #[no_mangle]
@@ -239,29 +250,52 @@ pub unsafe fn write32(addr: u32, value: i32) {
 }
 
 pub unsafe fn write32_no_mmap_or_dirty_check(addr: u32, value: i32) {
-    ptr::write_unaligned(mem8.offset(addr as isize) as *mut i32, value)
+    if !vga_bios_write_intersects(addr, 4) {
+        ptr::write_unaligned(mem8.offset(addr as isize) as *mut i32, value)
+    }
 }
 
 pub unsafe fn write64_no_mmap_or_dirty_check(addr: u32, value: u64) {
-    ptr::write_unaligned(mem8.offset(addr as isize) as *mut u64, value)
+    if !vga_bios_write_intersects(addr, 8) {
+        ptr::write_unaligned(mem8.offset(addr as isize) as *mut u64, value)
+    }
 }
 
 pub unsafe fn write128_no_mmap_or_dirty_check(addr: u32, value: reg128) {
-    ptr::write_unaligned(mem8.offset(addr as isize) as *mut reg128, value)
+    if !vga_bios_write_intersects(addr, 16) {
+        ptr::write_unaligned(mem8.offset(addr as isize) as *mut reg128, value)
+    }
 }
 
 pub unsafe fn memset_no_mmap_or_dirty_check(addr: u32, value: u8, count: u32) {
-    ptr::write_bytes(mem8.offset(addr as isize), value, count as usize);
+    if count > 0 && vga_bios_write_intersects(addr, count) {
+        for offset in 0..count {
+            write8_no_mmap_or_dirty_check(addr + offset, value as i32);
+        }
+    }
+    else {
+        ptr::write_bytes(mem8.offset(addr as isize), value, count as usize);
+    }
 }
 
 pub unsafe fn memcpy_no_mmap_or_dirty_check(src_addr: u32, dst_addr: u32, count: u32) {
     dbg_assert!(src_addr < *memory_size);
     dbg_assert!(dst_addr < *memory_size);
-    ptr::copy(
-        mem8.offset(src_addr as isize),
-        mem8.offset(dst_addr as isize),
-        count as usize,
-    )
+    if count > 0 && vga_bios_write_intersects(dst_addr, count) {
+        for offset in 0..count {
+            write8_no_mmap_or_dirty_check(
+                dst_addr + offset,
+                read8_no_mmap_check(src_addr + offset),
+            );
+        }
+    }
+    else {
+        ptr::copy(
+            mem8.offset(src_addr as isize),
+            mem8.offset(dst_addr as isize),
+            count as usize,
+        )
+    }
 }
 
 pub unsafe fn memcpy_into_svga_lfb(src_addr: u32, dst_addr: u32, count: u32) {

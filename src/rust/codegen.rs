@@ -845,6 +845,18 @@ pub fn gen_get_phys_eip_plus_mem(ctx: &mut JitContext, address_local: &WasmLocal
     ctx.builder.free_local(entry_local);
 }
 
+fn gen_vga_rom_write_guard(ctx: &mut JitContext, bits: BitSize, address_local: &WasmLocal) {
+    let write = ctx.builder.block_void();
+    ctx.builder.get_local(address_local);
+    ctx.builder
+        .const_i32(-(memory::VGA_BIOS_START as i32) + bits.bytes() as i32 - 1);
+    ctx.builder.add_i32();
+    ctx.builder
+        .const_i32((memory::VGA_BIOS_SIZE + bits.bytes() - 1) as i32);
+    ctx.builder.ltu_i32();
+    ctx.builder.br_if(write);
+}
+
 fn gen_safe_write(
     ctx: &mut JitContext,
     bits: BitSize,
@@ -954,6 +966,8 @@ fn gen_safe_write(
 
     gen_profiler_stat_increment(ctx.builder, profiler::stat::SAFE_WRITE_FAST); // XXX: Both fast and slow
 
+    gen_vga_rom_write_guard(ctx, bits, address_local);
+
     ctx.builder.get_local(&entry_local);
     ctx.builder.const_i32(!0xFFF);
     ctx.builder.and_i32();
@@ -993,6 +1007,7 @@ fn gen_safe_write(
     }
 
     ctx.builder.free_local(entry_local);
+    ctx.builder.block_end();
 }
 
 pub fn gen_safe_read_write(
@@ -1201,6 +1216,8 @@ pub fn gen_safe_read_write(
     }
     ctx.builder.block_end();
 
+    gen_vga_rom_write_guard(ctx, bits, address_local);
+
     ctx.builder.get_local(&phys_addr_local);
     match &value_local {
         GenSafeReadWriteValue::I32(l) => ctx.builder.get_local(l),
@@ -1231,6 +1248,7 @@ pub fn gen_safe_read_write(
     }
     ctx.builder.free_local(can_use_fast_path_local);
     ctx.builder.free_local(phys_addr_local);
+    ctx.builder.block_end();
 }
 
 #[cfg(debug_assertions)]
