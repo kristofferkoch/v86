@@ -17,8 +17,8 @@ const emulator = new V86({
 await new Promise(resolve => emulator.add_listener("emulator-ready", resolve));
 const cpu = emulator.v86.cpu;
 const ROM_START = 0xC0000;
-const ROM_SIZE = cpu.bios.vga.byteLength;
-const ROM_END = ROM_START + ROM_SIZE;
+const ROM_END = ROM_START + 0x4000;
+const set_first_pam = value => cpu.devices.pci.pci_write8(0x8000005A, value);
 
 async function run(code, force_compile = false)
 {
@@ -48,6 +48,7 @@ async function run(code, force_compile = false)
 
 try
 {
+    set_first_pam(0x31);
     cpu.mem8.fill(0xA5, ROM_START - 0x10, ROM_END + 0x10);
     cpu.write8(ROM_START, 0xFF);
     cpu.write8(ROM_END - 1, 0xFF);
@@ -59,6 +60,11 @@ try
     assert.equal(cpu.read16(ROM_START), 0xA5A5);
     cpu.write32(ROM_END - 2, 0x11223344);
     assert.equal(cpu.read32s(ROM_END - 2), 0xA5FFA5A5 | 0);
+    set_first_pam(0x33);
+    cpu.write8(ROM_START, 0x5A);
+    assert.equal(cpu.read8(ROM_START), 0x5A);
+    set_first_pam(0x31);
+    cpu.mem8[ROM_START] = 0xA5;
 
     const loop = [0x67, 0x66, 0xC7, 0x07, 0x44, 0x33, 0x22, 0x11,
         0x67, 0x66, 0x83, 0x07, 1, 0x66, 0x49, 0x75, 0xEF, 0xF4];
@@ -89,7 +95,7 @@ try
                 await run(code, !interpreter);
                 for(let i = 0; i < bytes; i++)
                 {
-                    assert.equal(cpu.mem8[addr + i], 0xA5);
+                    assert.equal(cpu.mem8[addr + i], addr + i < ROM_END ? 0xA5 : 0);
                 }
                 cpu.reg32[7] = ROM_END;
                 await run();

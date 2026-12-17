@@ -78,10 +78,36 @@ pub fn in_mapped_range(addr: u32) -> bool {
 }
 
 pub const VGA_BIOS_START: u32 = 0xC0000;
-pub const VGA_BIOS_SIZE: u32 = 36352;
+
+pub static mut PAM_WRITE_MASK: u32 = 0xFFFF;
+
+#[no_mangle]
+pub unsafe fn set_pam_write_mask(mask: u32) { PAM_WRITE_MASK = mask; }
+
+#[no_mangle]
+pub fn is_write_protected(addr: u32) -> bool {
+    addr >= VGA_BIOS_START
+        && addr < 0x100000
+        && unsafe { PAM_WRITE_MASK & (1 << ((addr - VGA_BIOS_START) >> 14)) == 0 }
+}
 
 fn vga_bios_write_intersects(addr: u32, size: u32) -> bool {
-    addr.wrapping_sub(VGA_BIOS_START + 1 - size) < VGA_BIOS_SIZE + size - 1
+    if size == 0 {
+        return false;
+    }
+    let first = addr as u64;
+    let last = first + (size - 1) as u64;
+    if last < VGA_BIOS_START as u64 || first >= 0x100000 {
+        return false;
+    }
+    let first_region = (first.max(VGA_BIOS_START as u64) - VGA_BIOS_START as u64) >> 14;
+    let last_region = (last.min(0xFFFFF) - VGA_BIOS_START as u64) >> 14;
+    for region in first_region..=last_region {
+        if unsafe { PAM_WRITE_MASK & (1 << region) == 0 } {
+            return true;
+        }
+    }
+    false
 }
 
 pub const VGA_LFB_ADDRESS: u32 = 0xE0000000;

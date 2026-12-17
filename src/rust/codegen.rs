@@ -848,12 +848,12 @@ pub fn gen_get_phys_eip_plus_mem(ctx: &mut JitContext, address_local: &WasmLocal
 fn gen_vga_rom_write_guard(ctx: &mut JitContext, bits: BitSize, address_local: &WasmLocal) {
     let write = ctx.builder.block_void();
     ctx.builder.get_local(address_local);
-    ctx.builder
-        .const_i32(-(memory::VGA_BIOS_START as i32) + bits.bytes() as i32 - 1);
+    ctx.builder.call_fn1_ret("is_write_protected");
+    ctx.builder.get_local(address_local);
+    ctx.builder.const_i32(bits.bytes() as i32 - 1);
     ctx.builder.add_i32();
-    ctx.builder
-        .const_i32((memory::VGA_BIOS_SIZE + bits.bytes() - 1) as i32);
-    ctx.builder.ltu_i32();
+    ctx.builder.call_fn1_ret("is_write_protected");
+    ctx.builder.or_i32();
     ctx.builder.br_if(write);
 }
 
